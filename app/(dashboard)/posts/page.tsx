@@ -33,6 +33,7 @@ export default async function PostsPage() {
       <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
         {posts.length > 0 ? <PostsStatsCards stats={stats} /> : null}
         <PostsTable
+          userId={session.userId}
           posts={posts}
           groups={groups}
           pages={pages}

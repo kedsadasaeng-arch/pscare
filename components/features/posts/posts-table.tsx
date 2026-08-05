@@ -86,6 +86,7 @@ import {
 import type { PostStatus } from "@/types";
 
 type PostsTableProps = {
+  userId: string;
   posts: PostListItem[];
   groups: PageGroupWithPages[];
   pages: FacebookPageRecord[];
@@ -99,6 +100,7 @@ type PostsTableProps = {
 type StatusFilter = "all" | PostStatus;
 
 export function PostsTable({
+  userId,
   posts,
   groups,
   pages,
@@ -590,6 +592,7 @@ export function PostsTable({
             setEditingPost(null);
           }
         }}
+        userId={userId}
         post={editingPost}
         groups={groups}
         pages={pages}

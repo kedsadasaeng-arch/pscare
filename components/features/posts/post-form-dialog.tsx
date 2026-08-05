@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { ImagePlus, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { PagePicker } from "@/components/features/groups/page-picker";
@@ -27,6 +28,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { registerMediaAction } from "@/lib/media/actions";
+import { uploadMediaFile } from "@/lib/media/upload-client";
 import type { MediaFolderSummary, MediaRecord } from "@/lib/media/types";
 import type { FacebookPageRecord } from "@/lib/facebook/types";
 import type { PageGroupWithPages } from "@/lib/groups/types";
@@ -37,6 +40,7 @@ import type { PostAction, PostWithDetails } from "@/lib/posts/types";
 type PostFormDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  userId: string;
   post?: PostWithDetails | null;
   groups: PageGroupWithPages[];
   pages: FacebookPageRecord[];
@@ -47,9 +51,17 @@ type PostFormDialogProps = {
   canSchedule: boolean;
 };
 
+function parseImageUrls(text: string) {
+  return text
+    .split(/\r?\n/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
 export function PostFormDialog({
   open,
   onOpenChange,
+  userId,
   post,
   groups,
   pages,
@@ -61,6 +73,7 @@ export function PostFormDialog({
 }: PostFormDialogProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+  const [isUploading, setIsUploading] = useState(false);
   const [title, setTitle] = useState("");
   const [caption, setCaption] = useState("");
   const [destinationType, setDestinationType] = useState<"group" | "manual">("group");
@@ -71,12 +84,15 @@ export function PostFormDialog({
   const [publishAt, setPublishAt] = useState("");
   const [imagePickerOpen, setImagePickerOpen] = useState(false);
   const [videoPickerOpen, setVideoPickerOpen] = useState(false);
+  const imageInputRef = useRef<HTMLInputElement>(null);
+  const videoInputRef = useRef<HTMLInputElement>(null);
 
   const isEditing = Boolean(post);
   const activeGroups = useMemo(() => groups.filter((group) => group.is_active), [groups]);
   const defaultGroupId = activeGroups[0]?.id ?? null;
   const lastInitializedKey = useRef<string | null>(null);
   const selectedGroup = groupId ? activeGroups.find((group) => group.id === groupId) : null;
+  const imageUrls = useMemo(() => parseImageUrls(imageUrlsText), [imageUrlsText]);
 
   useEffect(() => {
     if (!open) {
@@ -103,6 +119,69 @@ export function PostFormDialog({
         : "",
     );
   }, [open, post, defaultGroupId]);
+
+  const appendImageUrls = (urls: string[]) => {
+    const existing = parseImageUrls(imageUrlsText);
+    const merged = [...new Set([...existing, ...urls])].slice(0, 10);
+    setImageUrlsText(merged.join("\n"));
+  };
+
+  const removeImageUrl = (url: string) => {
+    setImageUrlsText(parseImageUrls(imageUrlsText).filter((item) => item !== url).join("\n"));
+  };
+
+  const uploadFiles = async (files: FileList | File[], mode: "image" | "video") => {
+    const fileArray = [...files];
+    if (fileArray.length === 0) return;
+
+    const remainingSlots = mode === "image" ? Math.max(0, 10 - imageUrls.length) : 1;
+    if (mode === "image" && remainingSlots === 0) {
+      toast.error("ใส่รูปได้สูงสุด 10 รูป");
+      return;
+    }
+
+    const selected =
+      mode === "image" ? fileArray.slice(0, remainingSlots) : fileArray.slice(0, 1);
+
+    setIsUploading(true);
+    try {
+      const uploadedUrls: string[] = [];
+
+      for (const file of selected) {
+        const payload = await uploadMediaFile(userId, file, "posts");
+        const formData = new FormData();
+        Object.entries(payload).forEach(([key, value]) => {
+          if (value !== null && value !== undefined) {
+            formData.set(key, String(value));
+          }
+        });
+
+        const result = await registerMediaAction(formData);
+        if (!result.success) {
+          toast.error(`${file.name}: ${result.error}`);
+          continue;
+        }
+
+        uploadedUrls.push(payload.public_url);
+      }
+
+      if (uploadedUrls.length === 0) return;
+
+      if (mode === "image") {
+        appendImageUrls(uploadedUrls);
+        toast.success(`อัปโหลดรูปสำเร็จ ${uploadedUrls.length} ไฟล์`);
+      } else {
+        setVideoUrl(uploadedUrls[0] ?? "");
+        toast.success("อัปโหลดวิดีโอสำเร็จ");
+      }
+
+      router.refresh();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "อัปโหลดไม่สำเร็จ");
+    } finally {
+      setIsUploading(false);
+    }
+  };
 
   const submit = (action: PostAction) => {
     const formData = new FormData();
@@ -271,46 +350,118 @@ export function PostFormDialog({
 
           <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <Label htmlFor="post-images">รูปภาพ</Label>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setImagePickerOpen(true)}
-                >
-                  เลือกจาก Media Library
-                </Button>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Label>รูปภาพ</Label>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="default"
+                    size="sm"
+                    disabled={isUploading || isPending || imageUrls.length >= 10}
+                    onClick={() => imageInputRef.current?.click()}
+                  >
+                    <Upload className="size-3.5" />
+                    {isUploading ? "กำลังอัปโหลด..." : "อัปโหลดรูป"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setImagePickerOpen(true)}
+                  >
+                    <ImagePlus className="size-3.5" />
+                    Media Library
+                  </Button>
+                </div>
               </div>
-              <Textarea
-                id="post-images"
-                value={imageUrlsText}
-                onChange={(event) => setImageUrlsText(event.target.value)}
-                placeholder="วาง URL รูป ทีละบรรทัด (สูงสุด 10 รูป)"
-                rows={4}
+              <input
+                ref={imageInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/gif,image/webp"
+                multiple
+                className="hidden"
+                onChange={(event) => {
+                  if (event.target.files) {
+                    void uploadFiles(event.target.files, "image");
+                    event.target.value = "";
+                  }
+                }}
               />
+              {imageUrls.length > 0 ? (
+                <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                  {imageUrls.map((url) => (
+                    <div key={url} className="relative aspect-square overflow-hidden rounded-md border">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={url} alt="" className="size-full object-cover" />
+                      <button
+                        type="button"
+                        className="bg-background/90 absolute top-1 right-1 rounded-full border p-0.5"
+                        onClick={() => removeImageUrl(url)}
+                        aria-label="ลบรูป"
+                      >
+                        <X className="size-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="text-muted-foreground hover:bg-muted/50 flex w-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed p-6 text-sm"
+                  disabled={isUploading}
+                  onClick={() => imageInputRef.current?.click()}
+                >
+                  <Upload className="size-5" />
+                  คลิกเพื่ออัปโหลดรูป (สูงสุด 10 รูป)
+                </button>
+              )}
               <p className="text-muted-foreground text-xs">
-                อัปโหลดที่ Media Library แล้วเลือก reuse ได้ — โพสต์ข้อความรองรับแล้ว รูปจริงใน Phase ถัดไป
+                อัปโหลดตรงนี้ได้เลย หรือเลือกจาก Media Library — รองรับ JPG, PNG, GIF, WebP (สูงสุด 10 MB/รูป)
               </p>
             </div>
             <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <Label htmlFor="post-video">วิดีโอ</Label>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setVideoPickerOpen(true)}
-                >
-                  เลือกจาก Media Library
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="default"
+                    size="sm"
+                    disabled={isUploading || isPending}
+                    onClick={() => videoInputRef.current?.click()}
+                  >
+                    <Upload className="size-3.5" />
+                    อัปโหลดวิดีโอ
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setVideoPickerOpen(true)}
+                  >
+                    Media Library
+                  </Button>
+                </div>
               </div>
+              <input
+                ref={videoInputRef}
+                type="file"
+                accept="video/mp4,video/quicktime,video/webm"
+                className="hidden"
+                onChange={(event) => {
+                  if (event.target.files) {
+                    void uploadFiles(event.target.files, "video");
+                    event.target.value = "";
+                  }
+                }}
+              />
               <Input
                 id="post-video"
                 value={videoUrl}
                 onChange={(event) => setVideoUrl(event.target.value)}
-                placeholder="https://..."
+                placeholder="หรือวาง URL วิดีโอ"
               />
+              <p className="text-muted-foreground text-xs">รองรับ MP4, MOV, WebM (สูงสุด 100 MB)</p>
             </div>
           </div>
 
@@ -335,7 +486,7 @@ export function PostFormDialog({
             <Button
               type="button"
               variant="secondary"
-              disabled={isPending}
+              disabled={isPending || isUploading}
               onClick={() => submit("draft")}
             >
               {isPending ? "กำลังบันทึก..." : "บันทึก Draft"}
@@ -344,14 +495,18 @@ export function PostFormDialog({
               <Button
                 type="button"
                 variant="outline"
-                disabled={isPending || !publishAt}
+                disabled={isPending || isUploading || !publishAt}
                 onClick={() => submit("schedule")}
               >
                 ตั้งเวลา
               </Button>
             ) : null}
             {canPublish ? (
-              <Button type="button" disabled={isPending} onClick={() => submit("publish")}>
+              <Button
+                type="button"
+                disabled={isPending || isUploading}
+                onClick={() => submit("publish")}
+              >
                 โพสต์ทันที
               </Button>
             ) : null}
@@ -366,12 +521,7 @@ export function PostFormDialog({
         folders={mediaFolders}
         mode="image"
         onSelectImages={(urls) => {
-          const existing = imageUrlsText
-            .split(/\r?\n/)
-            .map((item) => item.trim())
-            .filter(Boolean);
-          const merged = [...new Set([...existing, ...urls])].slice(0, 10);
-          setImageUrlsText(merged.join("\n"));
+          appendImageUrls(urls);
         }}
       />
 

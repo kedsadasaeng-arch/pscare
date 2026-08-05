@@ -23,6 +23,11 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
             ไม่สามารถยืนยันตัวตนได้ กรุณาลองใหม่อีกครั้ง
           </p>
         ) : null}
+        {params.error === "config" ? (
+          <p className="text-destructive rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-center text-sm">
+            ระบบยังตั้งค่า Supabase ไม่ครบ กรุณา rebuild Docker พร้อม env
+          </p>
+        ) : null}
         <LoginForm />
       </div>
     </div>

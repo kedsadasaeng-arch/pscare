@@ -2,6 +2,7 @@ import { randomBytes } from "crypto";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 
+import { appUrl, withBasePath } from "@/lib/app-url";
 import { FACEBOOK_OAUTH_STATE_COOKIE } from "@/lib/facebook/config";
 import { buildFacebookOAuthUrl } from "@/lib/facebook/graph";
 import { createClient } from "@/lib/supabase/server";
@@ -25,7 +26,7 @@ export async function GET() {
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
       maxAge: 60 * 10,
-      path: "/",
+      path: withBasePath("/") || "/",
     });
 
     const oauthUrl = buildFacebookOAuthUrl(state);
@@ -33,7 +34,7 @@ export async function GET() {
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to start Facebook OAuth.";
     return NextResponse.redirect(
-      new URL(`/pages?error=${encodeURIComponent(message)}`, process.env.NEXT_PUBLIC_APP_URL),
+      appUrl(`/pages?error=${encodeURIComponent(message)}`),
     );
   }
 }

@@ -1,0 +1,24 @@
+services:
+  pscare:
+    build:
+      context: .
+      args:
+        NEXT_PUBLIC_BASE_PATH: /pscare
+        NEXT_PUBLIC_APP_URL: http://61.19.69.203/pscare
+        NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY}
+    env_file:
+      - .env
+    environment:
+      NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY}
+      NEXT_PUBLIC_BASE_PATH: /pscare
+      NEXT_PUBLIC_APP_URL: http://61.19.69.203/pscare
+      FACEBOOK_APP_ID: ${FACEBOOK_APP_ID}
+      FACEBOOK_APP_SECRET: ${FACEBOOK_APP_SECRET}
+      FACEBOOK_REDIRECT_URI: ${FACEBOOK_REDIRECT_URI}
+      CRON_SECRET: ${CRON_SECRET}
+    restart: unless-stopped
+    ports:
+      - "3001:3000"

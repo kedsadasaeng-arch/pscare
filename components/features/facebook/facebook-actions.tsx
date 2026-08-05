@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Link2, RefreshCw, Unlink } from "lucide-react";
 import { toast } from "sonner";
 
+import { withBasePath } from "@/lib/app-url";
 import {
   disconnectFacebookAction,
   syncFacebookPagesAction,
@@ -49,7 +50,10 @@ export function FacebookActions({ connected }: FacebookActionsProps) {
 
   if (!connected) {
     return (
-      <Button nativeButton={false} render={<a href="/api/facebook/connect" />}>
+      <Button
+        nativeButton={false}
+        render={<a href={withBasePath("/api/facebook/connect")} />}
+      >
         <Link2 />
         Connect Facebook
       </Button>
