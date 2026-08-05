@@ -1,12 +1,1 @@
-{
-  "crons": [
-    {
-      "path": "/api/scheduler",
-      "schedule": "* * * * *"
-    },
-    {
-      "path": "/api/queue",
-      "schedule": "* * * * *"
-    }
-  ]
-}
+{}
